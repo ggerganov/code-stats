@@ -10,9 +10,16 @@ void usage(std::ostream & output) {
     output << "usage: issue-tracker [--db PATH] <command>\n"
            << "  add <title> [description]\n"
            << "  list\n"
+           << "  search <query>\n"
            << "  show <id>\n"
            << "  close <id>\n"
            << "  priority <id> <low|medium|high>\n";
+}
+
+void print_issue(const issue_tracker::Issue & issue) {
+    std::cout << '#' << issue.id << " [" << issue_tracker::to_string(issue.status)
+              << "] [" << issue_tracker::to_string(issue.priority)
+              << "] " << issue.title << '\n';
 }
 
 }
@@ -38,9 +45,11 @@ int main(int argc, char ** argv) {
             std::cout << "created issue #" << id << ": " << args[1] << '\n';
         } else if (command == "list" && args.size() == 1) {
             for (const issue_tracker::Issue & issue : tracker.list_issues()) {
-                std::cout << '#' << issue.id << " [" << issue_tracker::to_string(issue.status)
-                          << "] [" << issue_tracker::to_string(issue.priority)
-                          << "] " << issue.title << '\n';
+                print_issue(issue);
+            }
+        } else if (command == "search" && args.size() == 2) {
+            for (const issue_tracker::Issue & issue : tracker.search_issues(args[1])) {
+                print_issue(issue);
             }
         } else if (command == "show" && args.size() == 2) {
             const issue_tracker::Issue issue = tracker.get_issue(std::stoull(args[1]));

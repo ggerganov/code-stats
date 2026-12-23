@@ -15,12 +15,13 @@ ctest --test-dir build --output-on-failure
 ```sh
 ./build/issue-tracker --db issues.db add "First issue" "Issue description"
 ./build/issue-tracker --db issues.db list
+./build/issue-tracker --db issues.db search "first"
 ./build/issue-tracker --db issues.db show 1
 ./build/issue-tracker --db issues.db priority 1 high
 ./build/issue-tracker --db issues.db close 1
 ```
 
-Issues persist in a simple text database with open/closed status and low, medium, or high priority. Existing databases without priorities remain readable and default to medium. The default path is `issues.db` in the current directory.
+Issues persist in a simple text database with open/closed status and low, medium, or high priority. Search is case-insensitive across titles and descriptions. Existing databases without priorities remain readable and default to medium. The default path is `issues.db` in the current directory.
 
 ## Architecture metrics
 

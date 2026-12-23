@@ -41,6 +41,11 @@ int main() {
         closed.save();
         issue_tracker::Tracker prioritized(database);
         expect(prioritized.get_issue(second).priority == issue_tracker::IssuePriority::high, "priority must persist");
+        expect(prioritized.search_issues("first").size() == 1, "title search must match");
+        expect(prioritized.search_issues("DESCRIPTION").size() == 1, "description search must ignore case");
+        expect(prioritized.search_issues("SECOND").size() == 1, "title search must ignore case");
+        expect(prioritized.search_issues("missing").empty(), "missing search must return no issues");
+        expect(prioritized.search_issues("").empty(), "empty search must return no issues");
         bool missing = false;
         try {
             prioritized.get_issue(99);
