@@ -13,6 +13,7 @@ public:
 
     uint64_t add_issue(std::string title, std::string description);
     void close_issue(uint64_t id);
+    void set_priority(uint64_t id, IssuePriority priority);
     Issue get_issue(uint64_t id) const;
     std::vector<Issue> list_issues() const;
     void save() const;

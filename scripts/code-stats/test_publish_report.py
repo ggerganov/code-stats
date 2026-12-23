@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import tempfile
 import unittest
@@ -14,6 +15,7 @@ THIRD = "3" * 40
 
 def metrics(nodes, edges, impact):
     return {
+        "loc": nodes * 100,
         "nodes": nodes,
         "edges": edges,
         "cyclic_nodes": 0,
@@ -54,6 +56,7 @@ def valid_data():
 
 
 class PublishReportTest(unittest.TestCase):
+    @unittest.skipUnless(importlib.util.find_spec("matplotlib"), "matplotlib is required")
     def test_validate_and_render(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

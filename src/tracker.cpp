@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <fstream>
 #include <iomanip>
+#include <sstream>
 #include <stdexcept>
 
 namespace issue_tracker {
@@ -30,6 +31,16 @@ void Tracker::close_issue(uint64_t id) {
     found->status = IssueStatus::closed;
 }
 
+void Tracker::set_priority(uint64_t id, IssuePriority priority) {
+    const auto found = std::find_if(issues_.begin(), issues_.end(), [id](const Issue & issue) {
+        return issue.id == id;
+    });
+    if (found == issues_.end()) {
+        throw std::out_of_range("issue not found: " + std::to_string(id));
+    }
+    found->priority = priority;
+}
+
 Issue Tracker::get_issue(uint64_t id) const {
     const auto found = std::find_if(issues_.begin(), issues_.end(), [id](const Issue & issue) {
         return issue.id == id;
@@ -52,20 +63,40 @@ void Tracker::load() {
     if (!input) {
         throw std::runtime_error("cannot open issue database: " + storage_.string());
     }
-    uint64_t id = 0;
-    std::string status;
-    std::string title;
-    std::string description;
-    while (input >> id >> status >> std::quoted(title) >> std::quoted(description)) {
-        if (status == "open") {
-            issues_.push_back({id, title, description, IssueStatus::open});
-        } else if (status == "closed") {
-            issues_.push_back({id, title, description, IssueStatus::closed});
-        } else {
+    std::string line;
+    while (std::getline(input, line)) {
+        if (line.empty()) {
+            continue;
+        }
+        std::istringstream row(line);
+        uint64_t id = 0;
+        std::string status;
+        row >> id >> status;
+        IssueStatus issue_status = IssueStatus::open;
+        if (status == "closed") {
+            issue_status = IssueStatus::closed;
+        } else if (status != "open") {
             throw std::runtime_error("invalid issue status in database");
         }
+        row >> std::ws;
+        IssuePriority priority = IssuePriority::medium;
+        std::string title;
+        std::string description;
+        if (row.peek() == '"') {
+            row >> std::quoted(title) >> std::quoted(description);
+        } else {
+            std::string priority_text;
+            row >> priority_text;
+            priority = parse_priority(priority_text);
+            row >> std::quoted(title) >> std::quoted(description);
+        }
+        row >> std::ws;
+        if (row.fail() || !row.eof()) {
+            throw std::runtime_error("invalid issue database row");
+        }
+        issues_.push_back({id, title, description, issue_status, priority});
     }
-    if (!input.eof()) {
+    if (input.bad()) {
         throw std::runtime_error("invalid issue database: " + storage_.string());
     }
 }
@@ -80,6 +111,7 @@ void Tracker::save() const {
     }
     for (const Issue & issue : issues_) {
         output << issue.id << ' ' << to_string(issue.status) << ' '
+               << to_string(issue.priority) << ' '
                << std::quoted(issue.title) << ' ' << std::quoted(issue.description) << '\n';
     }
     if (!output) {

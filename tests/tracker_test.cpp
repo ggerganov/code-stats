@@ -1,6 +1,7 @@
 #include "issue_tracker/tracker.h"
 
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 
@@ -35,16 +36,30 @@ int main() {
         issue_tracker::Tracker closed(database);
         expect(closed.get_issue(first).status == issue_tracker::IssueStatus::closed, "close must persist");
         expect(closed.get_issue(second).status == issue_tracker::IssueStatus::open, "other issues must stay open");
+        expect(closed.get_issue(second).priority == issue_tracker::IssuePriority::medium, "default priority must be medium");
+        closed.set_priority(second, issue_tracker::IssuePriority::high);
+        closed.save();
+        issue_tracker::Tracker prioritized(database);
+        expect(prioritized.get_issue(second).priority == issue_tracker::IssuePriority::high, "priority must persist");
         bool missing = false;
         try {
-            closed.get_issue(99);
+            prioritized.get_issue(99);
         } catch (const std::out_of_range &) {
             missing = true;
         }
         expect(missing, "missing issue must throw");
+        const std::filesystem::path legacy_database = std::filesystem::current_path() / "tracker-test-legacy.db";
+        {
+            std::ofstream legacy(legacy_database);
+            legacy << "1 open \"Legacy issue\" \"Legacy description\"\n";
+        }
+        issue_tracker::Tracker legacy(legacy_database);
+        expect(legacy.get_issue(1).priority == issue_tracker::IssuePriority::medium, "legacy issues must default to medium");
+        std::filesystem::remove(legacy_database);
         std::filesystem::remove(database);
     } catch (const std::exception & error) {
         std::filesystem::remove(database);
+        std::filesystem::remove(std::filesystem::current_path() / "tracker-test-legacy.db");
         std::cerr << error.what() << '\n';
         return 1;
     }
