@@ -103,6 +103,10 @@ class PublishReportTest(unittest.TestCase):
             self.assertIn("https://raw.example/artifact/plot.png", report)
             self.assertNotIn("Mean impact", report)
             self.assertNotIn("| LOC |", report)
+            self.assertLess(report.index("![File and function"), report.index("<details>"))
+            self.assertLess(report.index("<details>"), report.index("| State | Commit |"))
+            self.assertIn("<summary>Commit history (2 states)</summary>", report)
+            self.assertNotIn("<details open", report)
 
     def test_schema_two_preserves_function_metric(self):
         data = valid_data()

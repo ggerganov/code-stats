@@ -282,6 +282,16 @@ def write_report(path, metadata, records, artifact_base, run_url, commit_url, co
         "",
         f"Last **{count}** first-parent master commits, merge-base, and current PR head. Only file and function cyclomatic complexity are tracked; these are review signals, not a composite quality score.",
         "",
+        f"![File and function cyclomatic complexity]({artifact_url(artifact_base, 'plot.png')})",
+        "",
+        "| Comparison | File cyclomatic | Function cyclomatic |",
+        "| --- | ---: | ---: |",
+        comparison_row("Latest master → PR head", latest_comparison),
+        comparison_row("Merge-base → PR head", feature_comparison),
+        "",
+        "<details>",
+        f"<summary>Commit history ({len(records)} states)</summary>",
+        "",
         "| State | Commit | File cyclomatic[^file-cyclomatic] | Function cyclomatic[^function-cyclomatic] |",
         "| --- | --- | ---: | ---: |",
     ]
@@ -293,12 +303,7 @@ def write_report(path, metadata, records, artifact_base, run_url, commit_url, co
         )
     lines.extend([
         "",
-        "| Comparison | File cyclomatic | Function cyclomatic |",
-        "| --- | ---: | ---: |",
-        comparison_row("Latest master → PR head", latest_comparison),
-        comparison_row("Merge-base → PR head", feature_comparison),
-        "",
-        f"![File and function cyclomatic complexity]({artifact_url(artifact_base, 'plot.png')})",
+        "</details>",
         "",
         f"[CSV]({artifact_url(artifact_base, 'metrics.csv')}) · "
         f"[JSON]({artifact_url(artifact_base, 'metrics.json')})"
