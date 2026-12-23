@@ -81,6 +81,11 @@ int main() {
         }
         issue_tracker::Tracker legacy(legacy_database);
         expect(legacy.get_issue(1).priority == issue_tracker::IssuePriority::medium, "legacy issues must default to medium");
+        prioritized.reopen_issue(first);
+        expect(prioritized.get_issue(first).status == issue_tracker::IssueStatus::open, "reopen must update status");
+        prioritized.save();
+        issue_tracker::Tracker reopened(database);
+        expect(reopened.get_issue(first).status == issue_tracker::IssueStatus::open, "reopen must persist");
         std::filesystem::remove(legacy_database);
         std::filesystem::remove(database);
     } catch (const std::exception & error) {

@@ -17,6 +17,7 @@ void usage(std::ostream & output) {
            << "  summary\n"
            << "  show <id>\n"
            << "  close <id>\n"
+           << "  reopen <id>\n"
            << "  priority <id> <low|medium|high>\n";
 }
 
@@ -80,6 +81,11 @@ int main(int argc, char ** argv) {
             tracker.close_issue(id);
             tracker.save();
             std::cout << "closed issue #" << id << '\n';
+        } else if (command == "reopen" && args.size() == 2) {
+            const uint64_t id = std::stoull(args[1]);
+            tracker.reopen_issue(id);
+            tracker.save();
+            std::cout << "reopened issue #" << id << '\n';
         } else {
             usage(std::cerr);
             return 2;

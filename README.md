@@ -21,9 +21,10 @@ ctest --test-dir build --output-on-failure
 ./build/issue-tracker --db issues.db show 1
 ./build/issue-tracker --db issues.db priority 1 high
 ./build/issue-tracker --db issues.db close 1
+./build/issue-tracker --db issues.db reopen 1
 ```
 
-Issues persist in a simple text database with open/closed status and low, medium, or high priority. Search is case-insensitive across titles and descriptions. The export command writes a plain-text report, and summary prints status and priority counts. Existing databases without priorities remain readable and default to medium. The default path is `issues.db` in the current directory.
+Issues persist in a simple text database with open/closed status and low, medium, or high priority. Search is case-insensitive across titles and descriptions. The export command writes a plain-text report, summary prints status and priority counts, and close/reopen updates status. Existing databases without priorities remain readable and default to medium. The default path is `issues.db` in the current directory.
 
 ## Architecture metrics
 
