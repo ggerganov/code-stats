@@ -1,0 +1,73 @@
+{
+  "base": "ecc62404b6f25065d8b1bb677056dfc030d41641",
+  "commits": 10,
+  "entries": [
+    {
+      "committed_at": "2026-12-23T19:34:06+02:00",
+      "file_cyclomatic_complexity": 1,
+      "function_cyclomatic_complexity": 2,
+      "role": "master",
+      "sha": "11b232d3c63970c744328caab3e87ab7fae6c18e",
+      "subject": "issue-tracker : bootstrap app and code stats workflow"
+    },
+    {
+      "committed_at": "2026-12-23T20:08:46+02:00",
+      "file_cyclomatic_complexity": 1,
+      "function_cyclomatic_complexity": 2,
+      "role": "master",
+      "sha": "7a7e622fa32ea5cdb5b8bd21d45e3902d7f5dd81",
+      "subject": "ci : build and test pull requests"
+    },
+    {
+      "committed_at": "2026-12-23T20:22:15+02:00",
+      "file_cyclomatic_complexity": 1,
+      "function_cyclomatic_complexity": 2,
+      "role": "master",
+      "sha": "b4e171bd837f8f292d25740cbce3c762633d7ba0",
+      "subject": "ci : fix cross-run artifact download"
+    },
+    {
+      "committed_at": "2026-12-23T20:26:13+02:00",
+      "file_cyclomatic_complexity": 1,
+      "function_cyclomatic_complexity": 4,
+      "role": "master",
+      "sha": "8ed135463236561c4e30b6af28478588a28e5752",
+      "subject": "issue-tracker : add issue priorities"
+    },
+    {
+      "committed_at": "2026-12-23T20:34:41+02:00",
+      "file_cyclomatic_complexity": 1,
+      "function_cyclomatic_complexity": 6,
+      "role": "master",
+      "sha": "561dcee1b695c0480dd556312bfe6695e6eaccb2",
+      "subject": "issue-tracker : add issue search"
+    },
+    {
+      "committed_at": "2026-12-23T20:39:31+02:00",
+      "file_cyclomatic_complexity": 3,
+      "function_cyclomatic_complexity": 8,
+      "role": "master",
+      "sha": "1bed7f9091d25e8bd37fdde48764745db3cffc70",
+      "subject": "issue-tracker : add issue export"
+    },
+    {
+      "committed_at": "2026-12-23T21:16:38+02:00",
+      "file_cyclomatic_complexity": 3,
+      "function_cyclomatic_complexity": 8,
+      "role": "master+merge-base",
+      "sha": "ecc62404b6f25065d8b1bb677056dfc030d41641",
+      "subject": "code-stats : simplify cyclomatic reporting"
+    },
+    {
+      "committed_at": "2026-12-23T21:33:58+02:00",
+      "file_cyclomatic_complexity": 5,
+      "function_cyclomatic_complexity": 9,
+      "role": "pr-head",
+      "sha": "b6fdd67ee736217c03ff36a4764b6f6acc2cab60",
+      "subject": "code-stats : collapse commit history"
+    }
+  ],
+  "head": "b6fdd67ee736217c03ff36a4764b6f6acc2cab60",
+  "merge_base": "ecc62404b6f25065d8b1bb677056dfc030d41641",
+  "schema_version": 2
+}
