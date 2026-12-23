@@ -1,3 +1,4 @@
+import csv
 import importlib.util
 import json
 import tempfile
@@ -56,6 +57,12 @@ def valid_data():
 
 
 class PublishReportTest(unittest.TestCase):
+    def assert_reduced_schema(self, data):
+        self.assertEqual(data["schema_version"], 2)
+        expected = set(history_report.CSV_FIELDS)
+        for entry in data["entries"]:
+            self.assertEqual(set(entry), expected)
+
     @unittest.skipUnless(importlib.util.find_spec("matplotlib"), "matplotlib is required")
     def test_validate_and_render(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -69,7 +76,12 @@ class PublishReportTest(unittest.TestCase):
                 "--head-sha", SECOND, "--base-sha", FIRST,
             ])
             self.assertEqual(result, 0)
-            self.assertTrue((output / "metrics.csv").is_file())
+            data = json.loads((output / "metrics.json").read_text())
+            self.assert_reduced_schema(data)
+            self.assertIsNone(data["entries"][-1]["function_cyclomatic_complexity"])
+            with (output / "metrics.csv").open() as handle:
+                reader = csv.DictReader(handle)
+                self.assertEqual(reader.fieldnames, list(history_report.CSV_FIELDS))
             self.assertGreater((output / "plot.png").stat().st_size, 1000)
             fragment = root / "fragment.md"
             result = publish_report.main([
@@ -77,13 +89,36 @@ class PublishReportTest(unittest.TestCase):
                 "--artifact-base-url", "https://raw.example/artifact",
                 "--run-url", "https://example.invalid/run",
                 "--commit-url", "https://example.invalid/commit/{commit}",
+                "--metrics-doc-url", "https://example.invalid/docs/metrics.md",
             ])
             self.assertEqual(result, 0)
             report = fragment.read_text()
             self.assertIn(history_report.BEGIN, report)
             self.assertIn("Latest master → PR head", report)
             self.assertIn("Merge-base → PR head", report)
+            self.assertIn("File cyclomatic[^file-cyclomatic]", report)
+            self.assertIn("Function cyclomatic[^function-cyclomatic]", report)
+            self.assertIn("https://example.invalid/docs/metrics.md#file-cyclomatic-complexity", report)
+            self.assertIn("https://example.invalid/docs/metrics.md#function-cyclomatic-complexity", report)
             self.assertIn("https://raw.example/artifact/plot.png", report)
+            self.assertNotIn("Mean impact", report)
+            self.assertNotIn("| LOC |", report)
+
+    def test_schema_two_preserves_function_metric(self):
+        data = valid_data()
+        data["schema_version"] = 2
+        for entry in data["entries"]:
+            old = entry.pop("metrics")
+            entry.pop("unresolved_quoted_includes")
+            entry["file_cyclomatic_complexity"] = old["cyclomatic_complexity"]
+            entry["function_cyclomatic_complexity"] = old["cyclomatic_complexity"] + 1
+        cleaned = publish_report.clean_data(data)
+        self.assert_reduced_schema(cleaned)
+        for entry in cleaned["entries"]:
+            self.assertEqual(
+                entry["function_cyclomatic_complexity"],
+                entry["file_cyclomatic_complexity"] + 1,
+            )
 
     def test_rejects_stale_malformed_and_extra_files(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -98,7 +133,7 @@ class PublishReportTest(unittest.TestCase):
                 publish_report.load_validated(source, SECOND, FIRST)
             source.joinpath("extra.txt").unlink()
             data = valid_data()
-            data["entries"][0]["metrics"]["nodes"] = -1
+            data["entries"][0]["metrics"]["cyclomatic_complexity"] = -1
             source.joinpath("metrics.json").write_text(json.dumps(data))
             with self.assertRaises(ValueError):
                 publish_report.load_validated(source, SECOND, FIRST)

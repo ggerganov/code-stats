@@ -4,7 +4,7 @@ import argparse
 import csv
 import io
 import json
-import re
+import shlex
 import subprocess
 import sys
 import tarfile
@@ -19,7 +19,10 @@ import analyze_files
 
 BEGIN = "<!-- CODE_STATS_BEGIN -->"
 END = "<!-- CODE_STATS_END -->"
-REPORT_METRICS = ("loc", *analyze_files.SUMMARY_METRICS)
+TRACKED_METRICS = ("file_cyclomatic_complexity", "function_cyclomatic_complexity")
+IDENTITY_FIELDS = ("role", "sha", "committed_at", "subject")
+CSV_FIELDS = (*IDENTITY_FIELDS, *TRACKED_METRICS)
+SOURCE_SUFFIXES = {".c", ".cc", ".cpp", ".cxx"}
 
 
 def git(repo, arguments, text=True):
@@ -68,12 +71,54 @@ def collect_entries(repo, base, head, count):
     }
 
 
+def metric_value(record, metric):
+    if metric in record:
+        return record[metric]
+    if metric == "file_cyclomatic_complexity":
+        return record["metrics"]["cyclomatic_complexity"]
+    if metric == "function_cyclomatic_complexity":
+        calls = record.get("call_metrics")
+        return calls["cyclomatic_complexity"] if calls else None
+    raise KeyError(metric)
+
+
+def write_compile_commands(root, path, include_dirs, source_dirs, object_root):
+    entries = []
+    include_dirs = include_dirs or (["include"] if (root / "include").is_dir() else [])
+    for source_dir in source_dirs:
+        for source in sorted((root / source_dir).rglob("*")):
+            if not source.is_file() or source.suffix not in SOURCE_SUFFIXES:
+                continue
+            relative = source.relative_to(root)
+            standard = "c17" if source.suffix == ".c" else "c++17"
+            compiler = "cc" if source.suffix == ".c" else "c++"
+            arguments = [compiler, f"-std={standard}"]
+            for include_dir in include_dirs:
+                directory = root / include_dir
+                if directory.is_dir():
+                    arguments.append(f"-I{directory}")
+            arguments.extend([
+                "-c",
+                str(relative),
+                "-o",
+                str(object_root / relative.with_suffix(".o")),
+            ])
+            entries.append({
+                "directory": str(root),
+                "file": str(relative),
+                "command": shlex.join(arguments),
+            })
+    path.write_text(json.dumps(entries, indent=2) + "\n")
+
+
 class Analysis:
-    def __init__(self, repo, temporary, include_dirs, include_tests):
+    def __init__(self, repo, temporary, include_dirs, include_tests, libclang=None, call_source_dirs=("src",)):
         self.repo = repo
         self.temporary = temporary
         self.include_dirs = include_dirs
         self.include_tests = include_tests
+        self.libclang = libclang
+        self.call_source_dirs = call_source_dirs
         self.cache = {}
 
     def analyze(self, entry):
@@ -90,12 +135,6 @@ class Analysis:
             include_dirs=self.include_dirs,
             include_tests=self.include_tests,
         )
-        loc = 0
-        for relative in snapshot["graph"]["nodes"]:
-            text = (root / relative).read_text(encoding="utf-8", errors="replace")
-            text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
-            text = re.sub(r"//[^\n]*", "", text)
-            loc += sum(bool(line.strip()) for line in text.splitlines())
         record = {
             **entry,
             "root": root,
@@ -103,19 +142,25 @@ class Analysis:
             "metrics": analyze_files.graph_metrics(snapshot["graph"]),
             "unresolved": snapshot["unresolved_quoted_includes"],
         }
-        record["metrics"]["loc"] = loc
+        if self.libclang:
+            import analyze_calls
+            compile_commands = self.temporary / f"{sha}-compile-commands.json"
+            write_compile_commands(
+                root,
+                compile_commands,
+                self.include_dirs,
+                self.call_source_dirs,
+                self.temporary / "objects" / sha,
+            )
+            call_snapshot = analyze_calls.create_call_snapshot(
+                root,
+                compile_commands,
+                self.libclang,
+            )
+            record["call_snapshot"] = call_snapshot
+            record["call_metrics"] = analyze_files.graph_metrics(call_snapshot["graph"])
         self.cache[sha] = record
         return record
-
-    def compare(self, before, after):
-        comparison = analyze_files.compare_snapshots(
-            self.cache[before]["snapshot"], self.cache[after]["snapshot"]
-        )["graph"]
-        for key in ("loc",):
-            comparison["base"][key] = self.cache[before]["metrics"][key]
-            comparison["head"][key] = self.cache[after]["metrics"][key]
-            comparison["delta"][key] = comparison["head"][key] - comparison["base"][key]
-        return comparison
 
 
 def display(value):
@@ -128,6 +173,8 @@ def delta_cell(comparison, metric):
     before = comparison["base"][metric]
     after = comparison["head"][metric]
     delta = comparison["delta"][metric]
+    if before is None or after is None or delta is None:
+        return "n/a"
     return f"{display(before)} → {display(after)} ({delta:+})"
 
 
@@ -139,6 +186,10 @@ def commit_link(sha, template):
     if template:
         return f"[`{sha[:7]}`]({template.format(commit=sha)})"
     return f"`{sha[:7]}`"
+
+
+def definition_url(base, anchor):
+    return f"{base.split('#', 1)[0]}#{anchor}"
 
 
 def write_plot(path, records, merge_base, head, count):
@@ -162,108 +213,118 @@ def write_plot(path, records, merge_base, head, count):
             labels.append(record["sha"][:7])
             colors.append("tab:blue")
     x = list(range(len(records)))
-    fig, axes = plt.subplots(3, 2, figsize=(16, 11))
+    fig, axes = plt.subplots(1, 2, figsize=(14, 5))
     panels = (
-        (axes[0, 0], (("nodes", "Nodes", "tab:blue"), ("edges", "Edges", "tab:green")), "Files and dependencies"),
-        (axes[0, 1], (("loc", "LOC", "tab:orange"),), "Non-comment lines of code"),
-        (axes[1, 0], (("cyclic_nodes", "Cyclic nodes", "tab:red"), ("cyclic_edges", "Cyclic edges", "tab:orange")), "Directed cycles"),
-        (axes[1, 1], (("cyclomatic_complexity", "Cyclomatic", "tab:purple"),), "Cyclomatic complexity"),
-        (axes[2, 0], (("mean_impact", "Mean impact", "tab:brown"),), "Mean transitive impact"),
-        (axes[2, 1], (("max_impact", "Max impact", "tab:red"),), "Maximum transitive impact"),
+        (axes[0], "file_cyclomatic_complexity", "File cyclomatic complexity", "tab:blue"),
+        (axes[1], "function_cyclomatic_complexity", "Function cyclomatic complexity", "tab:green"),
     )
-    for axis, series, title in panels:
-        for metric, label, color in series:
-            values = [record["metrics"][metric] for record in records]
-            axis.plot(x, values, marker="o", label=label, color=color)
-            for index, point_color in enumerate(colors):
-                axis.scatter([x[index]], [values[index]], color=point_color, zorder=3)
+    for axis, metric, title, color in panels:
+        values = [metric_value(record, metric) for record in records]
+        plotted = [float("nan") if value is None else value for value in values]
+        axis.plot(x, plotted, marker="o", color=color)
+        for index, point_color in enumerate(colors):
+            axis.scatter([x[index]], [plotted[index]], color=point_color, zorder=3)
         axis.set_xticks(x)
         axis.set_xticklabels(labels, rotation=45, ha="right", fontsize=8)
         axis.set_title(title)
+        axis.set_ylabel("Complexity")
         axis.grid(True, alpha=0.25)
-        axis.legend(fontsize=8)
         axis.axvspan(len(records) - 0.5, len(records), color="tab:red", alpha=0.08)
         for index, record in enumerate(records):
             if record["sha"] == merge_base:
                 axis.axvline(index, color="tab:orange", linestyle="--", alpha=0.5)
-    fig.suptitle(f"Code stats: last {count} master commits + PR {head[:7]}", fontsize=14)
-    fig.tight_layout(rect=(0, 0, 1, 0.95))
+    fig.suptitle(f"Cyclomatic complexity: last {count} master commits + PR {head[:7]}", fontsize=14)
+    fig.tight_layout(rect=(0, 0, 1, 0.92))
     fig.savefig(path, dpi=140)
     plt.close(fig)
 
 
-def public_record(record, previous, analysis):
-    result = {
-        "role": record["role"],
-        "sha": record["sha"],
-        "committed_at": record["committed_at"],
-        "subject": record["subject"],
-        "metrics": record["metrics"],
-        "unresolved_quoted_includes": record["unresolved"],
+def public_record(record):
+    return {
+        **{key: record[key] for key in IDENTITY_FIELDS},
+        **{metric: metric_value(record, metric) for metric in TRACKED_METRICS},
     }
-    if previous is not None:
-        comparison = analysis.compare(previous["sha"], record["sha"])
-        result["changes"] = {
-            key: comparison[key]
-            for key in ("added_nodes", "removed_nodes", "added_edges", "removed_edges")
-        }
-    return result
+
+
+def compare_records(before, after):
+    old = {metric: metric_value(before, metric) for metric in TRACKED_METRICS}
+    new = {metric: metric_value(after, metric) for metric in TRACKED_METRICS}
+    return {
+        "base": old,
+        "head": new,
+        "delta": {
+            metric: None if old[metric] is None or new[metric] is None else new[metric] - old[metric]
+            for metric in TRACKED_METRICS
+        },
+    }
 
 
 def comparison_row(label, comparison):
     return (
         f"| {label} | "
-        + " | ".join(delta_cell(comparison, metric) for metric in REPORT_METRICS)
+        + " | ".join(delta_cell(comparison, metric) for metric in TRACKED_METRICS)
         + " |"
     )
 
 
-def write_report(path, metadata, records, analysis, artifact_base, run_url, commit_url, count):
+def write_report(path, metadata, records, artifact_base, run_url, commit_url, count, metrics_doc_url):
     by_sha = {}
     for record in records:
         by_sha.setdefault(record["sha"], record)
     latest_master = by_sha[metadata["base"]]
     merge_base = by_sha[metadata["merge_base"]]
     head = by_sha[metadata["head"]]
-    latest_comparison = analysis.compare(latest_master["sha"], head["sha"])
-    feature_comparison = analysis.compare(merge_base["sha"], head["sha"])
+    latest_comparison = compare_records(latest_master, head)
+    feature_comparison = compare_records(merge_base, head)
     lines = [
         BEGIN,
         "## Code stats",
         "",
-        f"Last **{count}** first-parent master commits, merge-base, and current PR head. Metrics are review signals, not a composite quality score.",
+        f"Last **{count}** first-parent master commits, merge-base, and current PR head. Only file and function cyclomatic complexity are tracked; these are review signals, not a composite quality score.",
         "",
-        "| State | Commit | LOC | Nodes | Edges | Cyclic nodes | Cyclic edges | Cyclomatic | Mean impact |",
-        "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| State | Commit | File cyclomatic[^file-cyclomatic] | Function cyclomatic[^function-cyclomatic] |",
+        "| --- | --- | ---: | ---: |",
     ]
     for record in records:
-        metrics = record["metrics"]
         lines.append(
             f"| {record['role']} | {commit_link(record['sha'], commit_url)} | "
-            f"{metrics['loc']} | {metrics['nodes']} | {metrics['edges']} | {metrics['cyclic_nodes']} | "
-            f"{metrics['cyclic_edges']} | {metrics['cyclomatic_complexity']} | "
-            f"{display(metrics['mean_impact'])} |"
+            f"{display(metric_value(record, 'file_cyclomatic_complexity'))} | "
+            f"{display(metric_value(record, 'function_cyclomatic_complexity'))} |"
         )
     lines.extend([
         "",
-        "| Comparison | LOC | Nodes | Edges | Cyclic nodes | Cyclic edges | Cyclomatic | Mean impact |",
-        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| Comparison | File cyclomatic | Function cyclomatic |",
+        "| --- | ---: | ---: |",
         comparison_row("Latest master → PR head", latest_comparison),
         comparison_row("Merge-base → PR head", feature_comparison),
         "",
-        f"![Code stats over time]({artifact_url(artifact_base, 'plot.png')})",
+        f"![File and function cyclomatic complexity]({artifact_url(artifact_base, 'plot.png')})",
         "",
         f"[CSV]({artifact_url(artifact_base, 'metrics.csv')}) · "
         f"[JSON]({artifact_url(artifact_base, 'metrics.json')})"
         + (f" · [Workflow run]({run_url})" if run_url else ""),
+        "",
+        f"[^file-cyclomatic]: [File cyclomatic complexity definition]({definition_url(metrics_doc_url, 'file-cyclomatic-complexity')})",
+        f"[^function-cyclomatic]: [Function cyclomatic complexity definition]({definition_url(metrics_doc_url, 'function-cyclomatic-complexity')})",
         "",
         END,
     ])
     path.write_text("\n".join(lines) + "\n")
 
 
+def write_csv(path, entries):
+    with path.open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=CSV_FIELDS)
+        writer.writeheader()
+        for entry in entries:
+            writer.writerow({
+                **{key: entry[key] for key in IDENTITY_FIELDS},
+                **{metric: metric_value(entry, metric) for metric in TRACKED_METRICS},
+            })
+
+
 def parse_args(argv):
-    parser = argparse.ArgumentParser(description="Report code metrics for master history and a PR head")
+    parser = argparse.ArgumentParser(description="Report cyclomatic complexity for master history and a PR head")
     parser.add_argument("repo", type=Path)
     parser.add_argument("--base", required=True)
     parser.add_argument("--head", required=True)
@@ -272,30 +333,47 @@ def parse_args(argv):
     parser.add_argument("--include-dir", action="append", default=[])
     parser.add_argument("--include-tests", action="store_true")
     parser.add_argument("--save-snapshots", action="store_true")
+    parser.add_argument("--calls", action="store_true")
+    parser.add_argument("--libclang")
+    parser.add_argument("--call-source-dir", action="append", default=[])
     parser.add_argument("--artifact-base-url", default="")
     parser.add_argument("--run-url", default="")
     parser.add_argument("--commit-url", default="")
+    parser.add_argument("--metrics-doc-url", default="docs/metrics.md")
     return parser.parse_args(argv)
 
 
 def main(argv=None):
     args = parse_args(argv)
     try:
+        if args.calls and not args.libclang:
+            raise ValueError("--calls requires --libclang")
+        if args.libclang and not args.calls:
+            raise ValueError("--libclang requires --calls")
+        if not args.metrics_doc_url:
+            raise ValueError("--metrics-doc-url must not be empty")
         repo = args.repo.resolve()
         metadata = collect_entries(repo, args.base, args.head, args.commits)
         args.output_dir.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="code-stats-history-") as temporary:
-            analysis = Analysis(repo, Path(temporary), args.include_dir, args.include_tests)
+            analysis = Analysis(
+                repo,
+                Path(temporary),
+                args.include_dir,
+                args.include_tests,
+                args.libclang if args.calls else None,
+                args.call_source_dir or ["src"],
+            )
             records = [analysis.analyze(entry) for entry in metadata["entries"]]
-            public = []
-            previous = None
-            for record in records:
-                public.append(public_record(record, previous, analysis))
-                previous = record
-                if args.save_snapshots:
+            public = [public_record(record) for record in records]
+            if args.save_snapshots:
+                for record in records:
                     destination = args.output_dir / "snapshots" / f"{record['sha']}.json"
                     destination.parent.mkdir(parents=True, exist_ok=True)
                     destination.write_text(json.dumps(record["snapshot"], indent=2, sort_keys=True) + "\n")
+                    if "call_snapshot" in record:
+                        call_destination = args.output_dir / "snapshots" / f"{record['sha']}-calls.json"
+                        call_destination.write_text(json.dumps(record["call_snapshot"], indent=2, sort_keys=True) + "\n")
             write_plot(
                 args.output_dir / "plot.png",
                 records,
@@ -307,14 +385,14 @@ def main(argv=None):
                 args.output_dir / "report.md",
                 metadata,
                 records,
-                analysis,
                 args.artifact_base_url,
                 args.run_url,
                 args.commit_url,
                 args.commits,
+                args.metrics_doc_url,
             )
         output = {
-            "schema_version": 1,
+            "schema_version": 2,
             "generated_at": datetime.now(timezone.utc).isoformat(),
             "base": metadata["base"],
             "head": metadata["head"],
@@ -323,27 +401,10 @@ def main(argv=None):
             "entries": public,
         }
         args.output_dir.joinpath("metrics.json").write_text(json.dumps(output, indent=2, sort_keys=True) + "\n")
-        fields = [
-            "role", "sha", "committed_at", "subject", "loc", "nodes", "edges",
-            "cyclic_nodes", "cyclic_edges", "weak_components",
-            "cyclomatic_complexity", "mean_impact", "max_impact",
-            "unresolved_quoted_includes",
-        ]
-        with args.output_dir.joinpath("metrics.csv").open("w", newline="") as handle:
-            writer = csv.DictWriter(handle, fieldnames=fields)
-            writer.writeheader()
-            for record in public:
-                writer.writerow({
-                    "role": record["role"],
-                    "sha": record["sha"],
-                    "committed_at": record["committed_at"],
-                    "subject": record["subject"],
-                    **{key: record["metrics"].get(key) for key in fields if key in record["metrics"]},
-                    "unresolved_quoted_includes": record["unresolved_quoted_includes"],
-                })
+        write_csv(args.output_dir / "metrics.csv", public)
         print(f"Analyzed {len(records)} states; report: {args.output_dir / 'report.md'}")
         return 0
-    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         print(f"history_report: {error}", file=sys.stderr)
         return 2
 
