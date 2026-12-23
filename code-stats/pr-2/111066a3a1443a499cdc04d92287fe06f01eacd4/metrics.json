@@ -1,0 +1,99 @@
+{
+  "base": "8ed135463236561c4e30b6af28478588a28e5752",
+  "commits": 10,
+  "entries": [
+    {
+      "committed_at": "2026-12-23T19:34:06+02:00",
+      "metrics": {
+        "cyclic_edges": 0,
+        "cyclic_nodes": 0,
+        "cyclomatic_complexity": 1,
+        "edges": 5,
+        "loc": 231,
+        "max_impact": 5,
+        "mean_impact": 1.333333,
+        "nodes": 6,
+        "weak_components": 1
+      },
+      "role": "master",
+      "sha": "11b232d3c63970c744328caab3e87ab7fae6c18e",
+      "subject": "issue-tracker : bootstrap app and code stats workflow",
+      "unresolved_quoted_includes": 0
+    },
+    {
+      "committed_at": "2026-12-23T20:08:46+02:00",
+      "metrics": {
+        "cyclic_edges": 0,
+        "cyclic_nodes": 0,
+        "cyclomatic_complexity": 1,
+        "edges": 5,
+        "loc": 231,
+        "max_impact": 5,
+        "mean_impact": 1.333333,
+        "nodes": 6,
+        "weak_components": 1
+      },
+      "role": "master",
+      "sha": "7a7e622fa32ea5cdb5b8bd21d45e3902d7f5dd81",
+      "subject": "ci : build and test pull requests",
+      "unresolved_quoted_includes": 0
+    },
+    {
+      "committed_at": "2026-12-23T20:22:15+02:00",
+      "metrics": {
+        "cyclic_edges": 0,
+        "cyclic_nodes": 0,
+        "cyclomatic_complexity": 1,
+        "edges": 5,
+        "loc": 231,
+        "max_impact": 5,
+        "mean_impact": 1.333333,
+        "nodes": 6,
+        "weak_components": 1
+      },
+      "role": "master",
+      "sha": "b4e171bd837f8f292d25740cbce3c762633d7ba0",
+      "subject": "ci : fix cross-run artifact download",
+      "unresolved_quoted_includes": 0
+    },
+    {
+      "committed_at": "2026-12-23T20:26:13+02:00",
+      "metrics": {
+        "cyclic_edges": 0,
+        "cyclic_nodes": 0,
+        "cyclomatic_complexity": 1,
+        "edges": 5,
+        "loc": 319,
+        "max_impact": 5,
+        "mean_impact": 1.333333,
+        "nodes": 6,
+        "weak_components": 1
+      },
+      "role": "master+merge-base",
+      "sha": "8ed135463236561c4e30b6af28478588a28e5752",
+      "subject": "issue-tracker : add issue priorities",
+      "unresolved_quoted_includes": 0
+    },
+    {
+      "committed_at": "2026-12-23T20:26:56+02:00",
+      "metrics": {
+        "cyclic_edges": 0,
+        "cyclic_nodes": 0,
+        "cyclomatic_complexity": 1,
+        "edges": 5,
+        "loc": 356,
+        "max_impact": 5,
+        "mean_impact": 1.333333,
+        "nodes": 6,
+        "weak_components": 1
+      },
+      "role": "pr-head",
+      "sha": "111066a3a1443a499cdc04d92287fe06f01eacd4",
+      "subject": "issue-tracker : add issue search",
+      "unresolved_quoted_includes": 0
+    }
+  ],
+  "head": "111066a3a1443a499cdc04d92287fe06f01eacd4",
+  "merge_base": "8ed135463236561c4e30b6af28478588a28e5752",
+  "schema_version": 1
+}
