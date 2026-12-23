@@ -74,6 +74,7 @@ jobs:
             --save-snapshots \
             --calls \
             --libclang "$libclang" \
+            --jobs "${{ vars.CODE_STATS_JOBS || 2 }}" \
             --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
             --commit-url "${{ github.server_url }}/${{ github.repository }}/commit/{commit}" \
             --metrics-doc-url "${{ github.server_url }}/${{ github.repository }}/blob/${head_sha}/docs/metrics.md"

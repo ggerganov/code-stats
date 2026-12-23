@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 
 import argparse
+import concurrent.futures
+import copy
 import csv
 import io
 import json
@@ -23,6 +25,7 @@ TRACKED_METRICS = ("file_cyclomatic_complexity", "function_cyclomatic_complexity
 IDENTITY_FIELDS = ("role", "sha", "committed_at", "subject")
 CSV_FIELDS = (*IDENTITY_FIELDS, *TRACKED_METRICS)
 SOURCE_SUFFIXES = {".c", ".C", ".cc", ".cpp", ".cxx"}
+CALL_CACHE_VERSION = 1
 
 
 def git(repo, arguments, text=True):
@@ -111,6 +114,29 @@ def write_compile_commands(root, path, include_dirs, source_dirs, object_root):
     path.write_text(json.dumps(entries, indent=2) + "\n")
 
 
+def tree_id(repo, sha, directory):
+    completed = subprocess.run(
+        ["git", "rev-parse", "--verify", f"{sha}:{directory}"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return completed.stdout.strip() if completed.returncode == 0 else None
+
+
+def call_scope_key(repo, sha, include_dirs, call_source_dirs, libclang):
+    directories = sorted(set(include_dirs) | set(call_source_dirs) | {"src"})
+    trees = tuple((directory, tree_id(repo, sha, directory)) for directory in directories)
+    return (
+        CALL_CACHE_VERSION,
+        libclang,
+        tuple(include_dirs),
+        tuple(call_source_dirs),
+        trees,
+    )
+
+
 class Analysis:
     def __init__(self, repo, temporary, include_dirs, include_tests, libclang=None, call_source_dirs=("src",)):
         self.repo = repo
@@ -120,8 +146,10 @@ class Analysis:
         self.libclang = libclang
         self.call_source_dirs = call_source_dirs
         self.cache = {}
+        self.call_cache = {}
+        self.call_cache_hits = 0
 
-    def analyze(self, entry):
+    def analyze_file(self, entry):
         sha = entry["sha"]
         if sha in self.cache:
             return self.cache[sha]
@@ -142,8 +170,28 @@ class Analysis:
             "metrics": analyze_files.graph_metrics(snapshot["graph"]),
             "unresolved": snapshot["unresolved_quoted_includes"],
         }
-        if self.libclang:
-            import analyze_calls
+        self.cache[sha] = record
+        return record
+
+    def analyze_call(self, entry, record):
+        if not self.libclang or "call_metrics" in record:
+            return record
+        sha = entry["sha"]
+        root = record["root"]
+        import analyze_calls
+        key = call_scope_key(
+            self.repo,
+            sha,
+            self.include_dirs,
+            self.call_source_dirs,
+            self.libclang,
+        )
+        if key in self.call_cache:
+            self.call_cache_hits += 1
+            cached_snapshot, cached_metrics = self.call_cache[key]
+            call_snapshot = copy.deepcopy(cached_snapshot)
+            call_metrics = dict(cached_metrics)
+        else:
             compile_commands = self.temporary / f"{sha}-compile-commands.json"
             write_compile_commands(
                 root,
@@ -157,10 +205,33 @@ class Analysis:
                 compile_commands,
                 self.libclang,
             )
-            record["call_snapshot"] = call_snapshot
-            record["call_metrics"] = analyze_files.graph_metrics(call_snapshot["graph"])
-        self.cache[sha] = record
+            call_metrics = analyze_files.graph_metrics(call_snapshot["graph"])
+            self.call_cache[key] = (copy.deepcopy(call_snapshot), dict(call_metrics))
+        call_snapshot["root"] = str(root)
+        record["call_snapshot"] = call_snapshot
+        record["call_metrics"] = call_metrics
         return record
+
+    def analyze(self, entry):
+        cached = self.cache.get(entry["sha"])
+        if cached is not None and (not self.libclang or "call_metrics" in cached):
+            return cached
+        record = self.analyze_file(entry)
+        return self.analyze_call(entry, record)
+
+
+def analyze_call_worker(repo, temporary, include_dirs, include_tests, libclang, call_source_dirs, entry):
+    worker_root = Path(temporary) / "workers" / entry["sha"]
+    worker_root.mkdir(parents=True, exist_ok=True)
+    analysis = Analysis(
+        repo,
+        worker_root,
+        include_dirs,
+        include_tests,
+        libclang,
+        call_source_dirs,
+    )
+    return analysis.analyze(entry)
 
 
 def display(value):
@@ -328,6 +399,54 @@ def write_csv(path, entries):
             })
 
 
+def analyze_entries(analysis, entries, jobs):
+    if not analysis.libclang or jobs == 1:
+        return [analysis.analyze(entry) for entry in entries]
+    records = [analysis.analyze_file(entry) for entry in entries]
+    keys = [
+        call_scope_key(
+            analysis.repo,
+            entry["sha"],
+            analysis.include_dirs,
+            analysis.call_source_dirs,
+            analysis.libclang,
+        )
+        for entry in entries
+    ]
+    unique = {}
+    for entry, key in zip(entries, keys):
+        unique.setdefault(key, entry)
+    if len(unique) == 1:
+        return [analysis.analyze(entry) for entry in entries]
+    with concurrent.futures.ProcessPoolExecutor(max_workers=jobs) as executor:
+        futures = {
+            key: executor.submit(
+                analyze_call_worker,
+                analysis.repo,
+                analysis.temporary,
+                analysis.include_dirs,
+                analysis.include_tests,
+                analysis.libclang,
+                analysis.call_source_dirs,
+                entry,
+            )
+            for key, entry in unique.items()
+        }
+        worker_records = {key: future.result() for key, future in futures.items()}
+    for record, key in zip(records, keys):
+        worker = worker_records[key]
+        call_snapshot = copy.deepcopy(worker["call_snapshot"])
+        call_snapshot["root"] = str(record["root"])
+        record["call_snapshot"] = call_snapshot
+        record["call_metrics"] = dict(worker["call_metrics"])
+    analysis.call_cache = {
+        key: (record["call_snapshot"], record["call_metrics"])
+        for key, record in worker_records.items()
+    }
+    analysis.call_cache_hits = len(records) - len(unique)
+    return records
+
+
 def parse_args(argv):
     parser = argparse.ArgumentParser(description="Report cyclomatic complexity for master history and a PR head")
     parser.add_argument("repo", type=Path)
@@ -341,6 +460,7 @@ def parse_args(argv):
     parser.add_argument("--calls", action="store_true")
     parser.add_argument("--libclang")
     parser.add_argument("--call-source-dir", action="append", default=[])
+    parser.add_argument("--jobs", type=int, default=1)
     parser.add_argument("--artifact-base-url", default="")
     parser.add_argument("--run-url", default="")
     parser.add_argument("--commit-url", default="")
@@ -355,6 +475,8 @@ def main(argv=None):
             raise ValueError("--calls requires --libclang")
         if args.libclang and not args.calls:
             raise ValueError("--libclang requires --calls")
+        if not 1 <= args.jobs <= 16:
+            raise ValueError("--jobs must be between 1 and 16")
         if not args.metrics_doc_url:
             raise ValueError("--metrics-doc-url must not be empty")
         repo = args.repo.resolve()
@@ -369,7 +491,7 @@ def main(argv=None):
                 args.libclang if args.calls else None,
                 args.call_source_dir or ["src"],
             )
-            records = [analysis.analyze(entry) for entry in metadata["entries"]]
+            records = analyze_entries(analysis, metadata["entries"], args.jobs)
             public = [public_record(record) for record in records]
             if args.save_snapshots:
                 for record in records:
@@ -407,7 +529,10 @@ def main(argv=None):
         }
         args.output_dir.joinpath("metrics.json").write_text(json.dumps(output, indent=2, sort_keys=True) + "\n")
         write_csv(args.output_dir / "metrics.csv", public)
-        print(f"Analyzed {len(records)} states; report: {args.output_dir / 'report.md'}")
+        message = f"Analyzed {len(records)} states; report: {args.output_dir / 'report.md'}"
+        if args.calls:
+            message += f"; call graphs: {len(analysis.call_cache)}; cache hits: {analysis.call_cache_hits}; jobs: {args.jobs}"
+        print(message)
         return 0
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         print(f"history_report: {error}", file=sys.stderr)
