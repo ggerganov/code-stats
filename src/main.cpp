@@ -1,3 +1,4 @@
+#include "issue_tracker/exporter.h"
 #include "issue_tracker/tracker.h"
 
 #include <iostream>
@@ -11,6 +12,7 @@ void usage(std::ostream & output) {
            << "  add <title> [description]\n"
            << "  list\n"
            << "  search <query>\n"
+           << "  export <path>\n"
            << "  show <id>\n"
            << "  close <id>\n"
            << "  priority <id> <low|medium|high>\n";
@@ -51,6 +53,10 @@ int main(int argc, char ** argv) {
             for (const issue_tracker::Issue & issue : tracker.search_issues(args[1])) {
                 print_issue(issue);
             }
+        } else if (command == "export" && args.size() == 2) {
+            const std::vector<issue_tracker::Issue> issues = tracker.list_issues();
+            issue_tracker::export_issues(issues, args[1]);
+            std::cout << "exported " << issues.size() << " issues to " << args[1] << '\n';
         } else if (command == "show" && args.size() == 2) {
             const issue_tracker::Issue issue = tracker.get_issue(std::stoull(args[1]));
             std::cout << "issue #" << issue.id << '\n'
