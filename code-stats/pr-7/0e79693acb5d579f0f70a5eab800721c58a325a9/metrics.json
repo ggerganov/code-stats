@@ -1,0 +1,24 @@
+{
+  "base": "d1e523e3bebd5f2e31bc8e1dae4a43ba5696897d",
+  "entries": [
+    {
+      "committed_at": "2026-12-23T22:45:00+02:00",
+      "file_cyclomatic_complexity": 5,
+      "function_cyclomatic_complexity": 9,
+      "role": "merge-base",
+      "sha": "d1e523e3bebd5f2e31bc8e1dae4a43ba5696897d",
+      "subject": "code-stats : compact PR complexity reporting"
+    },
+    {
+      "committed_at": "2026-12-23T22:45:28+02:00",
+      "file_cyclomatic_complexity": 5,
+      "function_cyclomatic_complexity": 11,
+      "role": "pr-head",
+      "sha": "0e79693acb5d579f0f70a5eab800721c58a325a9",
+      "subject": "issue-tracker : add issue reopen"
+    }
+  ],
+  "head": "0e79693acb5d579f0f70a5eab800721c58a325a9",
+  "merge_base": "d1e523e3bebd5f2e31bc8e1dae4a43ba5696897d",
+  "schema_version": 3
+}

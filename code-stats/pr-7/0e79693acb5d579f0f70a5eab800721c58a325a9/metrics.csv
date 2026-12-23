@@ -1,0 +1,3 @@
+role,sha,committed_at,subject,file_cyclomatic_complexity,function_cyclomatic_complexity
+merge-base,d1e523e3bebd5f2e31bc8e1dae4a43ba5696897d,2026-12-23T22:45:00+02:00,code-stats : compact PR complexity reporting,5,9
+pr-head,0e79693acb5d579f0f70a5eab800721c58a325a9,2026-12-23T22:45:28+02:00,issue-tracker : add issue reopen,5,11
