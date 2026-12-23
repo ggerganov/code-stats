@@ -8,6 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 add_library(issue_tracker
     src/exporter.cpp
     src/issue.cpp
+    src/summary.cpp
     src/tracker.cpp
 )
 target_include_directories(issue_tracker PUBLIC include)
