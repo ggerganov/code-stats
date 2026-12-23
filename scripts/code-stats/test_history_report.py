@@ -97,6 +97,10 @@ class HistoryReportTest(unittest.TestCase):
             self.assertIn("https://example.invalid/artifacts/plot.png", report)
             self.assertNotIn("Mean impact", report)
             self.assertNotIn("| LOC |", report)
+            self.assertLess(report.index("![File and function"), report.index("<details>"))
+            self.assertLess(report.index("<details>"), report.index("| State | Commit |"))
+            self.assertIn("<summary>Commit history (3 states)</summary>", report)
+            self.assertNotIn("<details open", report)
             self.assertGreater((output / "plot.png").stat().st_size, 1000)
 
     @unittest.skipUnless(importlib.util.find_spec("matplotlib"), "matplotlib is required")

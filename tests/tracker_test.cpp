@@ -1,9 +1,11 @@
 #include "issue_tracker/exporter.h"
+#include "issue_tracker/summary.h"
 #include "issue_tracker/tracker.h"
 
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <sstream>
 #include <stdexcept>
 
 namespace {
@@ -47,6 +49,13 @@ int main() {
         expect(prioritized.search_issues("SECOND").size() == 1, "title search must ignore case");
         expect(prioritized.search_issues("missing").empty(), "missing search must return no issues");
         expect(prioritized.search_issues("").empty(), "empty search must return no issues");
+        const issue_tracker::IssueSummary summary = issue_tracker::make_summary(prioritized.list_issues());
+        expect(summary.open == 1 && summary.closed == 1, "summary must count statuses");
+        expect(summary.low == 0 && summary.medium == 1 && summary.high == 1, "summary must count priorities");
+        std::ostringstream summary_output;
+        issue_tracker::print_summary(summary, summary_output);
+        expect(summary_output.str().find("medium: 1") != std::string::npos, "summary must format medium priority");
+        expect(summary_output.str().find("high: 1") != std::string::npos, "summary must format high priority");
         const std::filesystem::path export_path = std::filesystem::current_path() / "tracker-test-export.txt";
         issue_tracker::export_issues(prioritized.list_issues(), export_path);
         {
