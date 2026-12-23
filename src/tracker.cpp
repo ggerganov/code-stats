@@ -33,27 +33,7 @@ uint64_t Tracker::add_issue(std::string title, std::string description) {
     return id;
 }
 
-void Tracker::close_issue(uint64_t id) {
-    const auto found = std::find_if(issues_.begin(), issues_.end(), [id](const Issue & issue) {
-        return issue.id == id;
-    });
-    if (found == issues_.end()) {
-        throw std::out_of_range("issue not found: " + std::to_string(id));
-    }
-    found->status = IssueStatus::closed;
-}
-
-void Tracker::set_priority(uint64_t id, IssuePriority priority) {
-    const auto found = std::find_if(issues_.begin(), issues_.end(), [id](const Issue & issue) {
-        return issue.id == id;
-    });
-    if (found == issues_.end()) {
-        throw std::out_of_range("issue not found: " + std::to_string(id));
-    }
-    found->priority = priority;
-}
-
-Issue Tracker::get_issue(uint64_t id) const {
+Issue & Tracker::find_issue(uint64_t id) {
     const auto found = std::find_if(issues_.begin(), issues_.end(), [id](const Issue & issue) {
         return issue.id == id;
     });
@@ -61,6 +41,32 @@ Issue Tracker::get_issue(uint64_t id) const {
         throw std::out_of_range("issue not found: " + std::to_string(id));
     }
     return *found;
+}
+
+const Issue & Tracker::find_issue(uint64_t id) const {
+    const auto found = std::find_if(issues_.begin(), issues_.end(), [id](const Issue & issue) {
+        return issue.id == id;
+    });
+    if (found == issues_.end()) {
+        throw std::out_of_range("issue not found: " + std::to_string(id));
+    }
+    return *found;
+}
+
+void Tracker::close_issue(uint64_t id) {
+    find_issue(id).status = IssueStatus::closed;
+}
+
+void Tracker::reopen_issue(uint64_t id) {
+    find_issue(id).status = IssueStatus::open;
+}
+
+void Tracker::set_priority(uint64_t id, IssuePriority priority) {
+    find_issue(id).priority = priority;
+}
+
+Issue Tracker::get_issue(uint64_t id) const {
+    return find_issue(id);
 }
 
 std::vector<Issue> Tracker::list_issues() const {
