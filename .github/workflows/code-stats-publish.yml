@@ -58,6 +58,7 @@ jobs:
         with:
           name: code-stats-output
           run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
           path: ${{ runner.temp }}/code-stats-input
 
       - id: freshness
