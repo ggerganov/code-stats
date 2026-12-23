@@ -16,6 +16,7 @@ public:
     void set_priority(uint64_t id, IssuePriority priority);
     Issue get_issue(uint64_t id) const;
     std::vector<Issue> list_issues() const;
+    std::vector<Issue> search_issues(const std::string & query) const;
     void save() const;
 
 private:

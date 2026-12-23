@@ -1,12 +1,24 @@
 #include "issue_tracker/tracker.h"
 
 #include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <iomanip>
 #include <sstream>
 #include <stdexcept>
 
 namespace issue_tracker {
+
+namespace {
+
+std::string lowercase(std::string text) {
+    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char character) {
+        return static_cast<char>(std::tolower(character));
+    });
+    return text;
+}
+
+}
 
 Tracker::Tracker(std::filesystem::path storage) : storage_(std::move(storage)) {
     load();
@@ -53,6 +65,21 @@ Issue Tracker::get_issue(uint64_t id) const {
 
 std::vector<Issue> Tracker::list_issues() const {
     return issues_;
+}
+
+std::vector<Issue> Tracker::search_issues(const std::string & query) const {
+    const std::string needle = lowercase(query);
+    std::vector<Issue> matches;
+    if (needle.empty()) {
+        return matches;
+    }
+    for (const Issue & issue : issues_) {
+        if (lowercase(issue.title).find(needle) != std::string::npos ||
+            lowercase(issue.description).find(needle) != std::string::npos) {
+            matches.push_back(issue);
+        }
+    }
+    return matches;
 }
 
 void Tracker::load() {
