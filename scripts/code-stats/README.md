@@ -23,15 +23,14 @@ There is deliberately **no composite score**. Feature growth can legitimately ad
 | `calls` | Direct calls between defined project functions | Slower; requires libclang and a compilation database |
 | Active includes, symbols/types | Other compiler-derived views | Future extractors can reuse the same metrics |
 
-## Metrics
+## Tracked metrics
 
-- **Nodes**: files, functions, or components.
-- **Edges**: unique directed dependencies.
-- **Cyclic nodes/edges**: participants in directed dependency cycles.
-- **Cyclomatic**: `edges − nodes + 2 × weakly connected components`. It uses the underlying undirected graph, so multiple paths can increase it without directed cycles.
-- **Mean impact**: average number of transitive dependents of a node.
+PR reports track only:
 
-JSON also contains weak-component count, maximum impact, and added/removed samples. Compare deltas; do not treat a lower number as automatically better.
+- **File cyclomatic complexity**: `E − N + 2P` on the project file-include graph.
+- **Function cyclomatic complexity**: `E − N + 2P` on the direct project call graph.
+
+See the [metric definitions](../../docs/metrics.md) for nodes, edges, weakly connected components, scope, and examples. Lower-level graph diagnostics remain available for debugging but are not tracked in PR reports.
 
 ## C and C++ file graphs
 
@@ -77,7 +76,7 @@ This needs the optional `libclang` Python bindings. Use `--system-include PATH` 
 
 ## Extend without redesigning
 
-An extractor emits `kind`, `root`, `scope`, and `graph: {nodes, edges}`. Nodes can be names or `{id, name}` objects; edges are `[from, to]`. The existing metrics and comparison work for any such graph. New metrics belong in `graph_metrics` and `SUMMARY_METRICS`.
+An extractor emits `kind`, `root`, `scope`, and `graph: {nodes, edges}`. Nodes can be names or `{id, name}` objects; edges are `[from, to]`. The existing metrics and comparison work for any such graph. New metrics belong in `graph_metrics` and `SUMMARY_METRICS`, but adding one does not automatically add it to the two-metric PR report.
 
 Run the focused tests:
 

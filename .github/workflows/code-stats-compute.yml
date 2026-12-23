@@ -50,8 +50,14 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install plot dependency
-        run: python3 -m pip install --disable-pip-version-check matplotlib==3.11.2
+      - name: Install analysis dependencies
+        run: python3 -m pip install --disable-pip-version-check matplotlib==3.11.2 libclang==18.1.1
+
+      - name: Locate libclang
+        run: |
+          LIBCLANG=$(python3 -c 'from pathlib import Path; import clang.cindex; print(Path(clang.cindex.__file__).parent / "native" / "libclang.so")')
+          test -f "$LIBCLANG"
+          echo "libclang=$LIBCLANG" >> "$GITHUB_ENV"
 
       - name: Compute trusted metrics
         working-directory: pr
@@ -66,8 +72,11 @@ jobs:
             --include-dir tests \
             --include-tests \
             --save-snapshots \
+            --calls \
+            --libclang "$libclang" \
             --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
-            --commit-url "${{ github.server_url }}/${{ github.repository }}/commit/{commit}"
+            --commit-url "${{ github.server_url }}/${{ github.repository }}/commit/{commit}" \
+            --metrics-doc-url "${{ github.server_url }}/${{ github.repository }}/blob/${head_sha}/docs/metrics.md"
           test -s "${RUNNER_TEMP}/code-stats/metrics.json"
           test -s "${RUNNER_TEMP}/code-stats/plot.png"
           test -s "${RUNNER_TEMP}/code-stats/report.md"
