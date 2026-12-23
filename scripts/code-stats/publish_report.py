@@ -67,6 +67,9 @@ def clean_data(data, head_sha=None, base_sha=None):
                 allow_none=True,
             )
         else:
+            for metric in history_report.TRACKED_METRICS:
+                if metric not in entry:
+                    raise ValueError(f"missing metric: {metric}")
             file_value = validated_number(
                 entry.get("file_cyclomatic_complexity"),
                 "file_cyclomatic_complexity",

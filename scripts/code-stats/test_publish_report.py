@@ -119,6 +119,9 @@ class PublishReportTest(unittest.TestCase):
                 entry["function_cyclomatic_complexity"],
                 entry["file_cyclomatic_complexity"] + 1,
             )
+        del data["entries"][0]["function_cyclomatic_complexity"]
+        with self.assertRaises(ValueError):
+            publish_report.clean_data(data)
 
     def test_rejects_stale_malformed_and_extra_files(self):
         with tempfile.TemporaryDirectory() as temporary:

@@ -22,7 +22,7 @@ END = "<!-- CODE_STATS_END -->"
 TRACKED_METRICS = ("file_cyclomatic_complexity", "function_cyclomatic_complexity")
 IDENTITY_FIELDS = ("role", "sha", "committed_at", "subject")
 CSV_FIELDS = (*IDENTITY_FIELDS, *TRACKED_METRICS)
-SOURCE_SUFFIXES = {".c", ".cc", ".cpp", ".cxx"}
+SOURCE_SUFFIXES = {".c", ".C", ".cc", ".cpp", ".cxx"}
 
 
 def git(repo, arguments, text=True):

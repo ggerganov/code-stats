@@ -149,6 +149,7 @@ class HistoryReportTest(unittest.TestCase):
             self.write(root, "include/a.h", "#pragma once\n")
             self.write(root, "src/a.c", '#include "a.h"\nint a(void) { return 1; }\n')
             self.write(root, "src/b.cpp", '#include "a.h"\nint b() { return 2; }\n')
+            self.write(root, "src/upper.C", '#include "a.h"\nint upper() { return 3; }\n')
             output = root / "compile_commands.json"
             history_report.write_compile_commands(
                 root,
@@ -161,6 +162,7 @@ class HistoryReportTest(unittest.TestCase):
             commands = {entry["file"]: entry["command"] for entry in entries}
             self.assertTrue(commands["src/a.c"].startswith("cc -std=c17"))
             self.assertTrue(commands["src/b.cpp"].startswith("c++ -std=c++17"))
+            self.assertTrue(commands["src/upper.C"].startswith("c++ -std=c++17"))
 
     def test_rejects_nonpositive_history_count(self):
         with self.assertRaises(ValueError):
