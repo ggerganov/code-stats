@@ -1,3 +1,4 @@
+#include "issue_tracker/exporter.h"
 #include "issue_tracker/tracker.h"
 
 #include <filesystem>
@@ -46,6 +47,17 @@ int main() {
         expect(prioritized.search_issues("SECOND").size() == 1, "title search must ignore case");
         expect(prioritized.search_issues("missing").empty(), "missing search must return no issues");
         expect(prioritized.search_issues("").empty(), "empty search must return no issues");
+        const std::filesystem::path export_path = std::filesystem::current_path() / "tracker-test-export.txt";
+        issue_tracker::export_issues(prioritized.list_issues(), export_path);
+        {
+            std::ifstream exported(export_path);
+            std::string line;
+            std::getline(exported, line);
+            expect(line == "#1 [closed] [medium] First issue", "export must include status and priority");
+            std::getline(exported, line);
+            expect(line == "First description", "export must include descriptions");
+        }
+        std::filesystem::remove(export_path);
         bool missing = false;
         try {
             prioritized.get_issue(99);
@@ -65,6 +77,7 @@ int main() {
     } catch (const std::exception & error) {
         std::filesystem::remove(database);
         std::filesystem::remove(std::filesystem::current_path() / "tracker-test-legacy.db");
+        std::filesystem::remove(std::filesystem::current_path() / "tracker-test-export.txt");
         std::cerr << error.what() << '\n';
         return 1;
     }

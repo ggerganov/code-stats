@@ -1,4 +1,5 @@
 build/
 issues.db
 tracker-test-issues.db
+tracker-test-export.txt
 .DS_Store
