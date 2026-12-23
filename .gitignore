@@ -1,0 +1,4 @@
+build/
+issues.db
+tracker-test-issues.db
+.DS_Store

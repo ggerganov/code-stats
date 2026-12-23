@@ -1,0 +1,27 @@
+#pragma once
+
+#include "issue_tracker/issue.h"
+
+#include <filesystem>
+#include <vector>
+
+namespace issue_tracker {
+
+class Tracker {
+public:
+    explicit Tracker(std::filesystem::path storage);
+
+    uint64_t add_issue(std::string title, std::string description);
+    void close_issue(uint64_t id);
+    Issue get_issue(uint64_t id) const;
+    std::vector<Issue> list_issues() const;
+    void save() const;
+
+private:
+    void load();
+
+    std::filesystem::path storage_;
+    std::vector<Issue> issues_;
+};
+
+}
