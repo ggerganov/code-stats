@@ -1,0 +1,5 @@
+role,sha,committed_at,subject,nodes,edges,cyclic_nodes,cyclic_edges,weak_components,cyclomatic_complexity,mean_impact,max_impact,unresolved_quoted_includes
+master,11b232d3c63970c744328caab3e87ab7fae6c18e,2026-12-23T19:34:06+02:00,issue-tracker : bootstrap app and code stats workflow,6,5,0,0,1,1,1.333333,5,0
+master,7a7e622fa32ea5cdb5b8bd21d45e3902d7f5dd81,2026-12-23T20:08:46+02:00,ci : build and test pull requests,6,5,0,0,1,1,1.333333,5,0
+master+merge-base,b4e171bd837f8f292d25740cbce3c762633d7ba0,2026-12-23T20:22:15+02:00,ci : fix cross-run artifact download,6,5,0,0,1,1,1.333333,5,0
+pr-head,0302e3a751e77e10d3515c4c6d3263a0ff79695d,2026-12-23T20:22:42+02:00,ci : merge publisher hotfix,6,5,0,0,1,1,1.333333,5,0
