@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import tempfile
 import unittest
@@ -54,6 +55,7 @@ def valid_data():
 
 
 class PublishReportTest(unittest.TestCase):
+    @unittest.skipUnless(importlib.util.find_spec("matplotlib"), "matplotlib is required")
     def test_validate_and_render(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

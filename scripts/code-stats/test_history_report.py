@@ -1,4 +1,5 @@
 import csv
+import importlib.util
 import json
 import subprocess
 import tempfile
@@ -29,6 +30,7 @@ class HistoryReportTest(unittest.TestCase):
         )
         return self.git(repo, "rev-parse", "HEAD")
 
+    @unittest.skipUnless(importlib.util.find_spec("matplotlib"), "matplotlib is required")
     def test_history_and_pr_report(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

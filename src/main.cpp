@@ -11,7 +11,8 @@ void usage(std::ostream & output) {
            << "  add <title> [description]\n"
            << "  list\n"
            << "  show <id>\n"
-           << "  close <id>\n";
+           << "  close <id>\n"
+           << "  priority <id> <low|medium|high>\n";
 }
 
 }
@@ -38,14 +39,22 @@ int main(int argc, char ** argv) {
         } else if (command == "list" && args.size() == 1) {
             for (const issue_tracker::Issue & issue : tracker.list_issues()) {
                 std::cout << '#' << issue.id << " [" << issue_tracker::to_string(issue.status)
+                          << "] [" << issue_tracker::to_string(issue.priority)
                           << "] " << issue.title << '\n';
             }
         } else if (command == "show" && args.size() == 2) {
             const issue_tracker::Issue issue = tracker.get_issue(std::stoull(args[1]));
             std::cout << "issue #" << issue.id << '\n'
                       << "status: " << issue_tracker::to_string(issue.status) << '\n'
+                      << "priority: " << issue_tracker::to_string(issue.priority) << '\n'
                       << "title: " << issue.title << '\n'
                       << "description: " << issue.description << '\n';
+        } else if (command == "priority" && args.size() == 3) {
+            const uint64_t id = std::stoull(args[1]);
+            const issue_tracker::IssuePriority priority = issue_tracker::parse_priority(args[2]);
+            tracker.set_priority(id, priority);
+            tracker.save();
+            std::cout << "set issue #" << id << " priority to " << args[2] << '\n';
         } else if (command == "close" && args.size() == 2) {
             const uint64_t id = std::stoull(args[1]);
             tracker.close_issue(id);

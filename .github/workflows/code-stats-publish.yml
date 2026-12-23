@@ -119,7 +119,7 @@ jobs:
           HEAD_SHA: ${{ steps.resolve.outputs.head_sha }}
         run: |
           set -euo pipefail
-          branch="code-stats/pr-${PR_NUMBER}"
+          branch="gg/code-stats-pr-${PR_NUMBER}"
           git fetch origin master
           git fetch origin "$branch" || true
           if git show-ref --verify --quiet "refs/remotes/origin/${branch}"; then
