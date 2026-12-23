@@ -29,6 +29,7 @@ The reusable analyzers and their guide are in [scripts/code-stats](scripts/code-
 ### CI reporting
 
 - `code-stats-compute` runs on PR open, reopen, and synchronization. It uses the default-branch analyzer with read-only permissions; PR build and test code is not executed.
+- Public repositories must explicitly allow `pull_request_target` for `.github/workflows/code-stats-compute.yml` in an Actions event policy. No other workflow needs that exception.
 - `code-stats-publish` runs after a successful compute run. It validates the JSON, regenerates the CSV, plot, and Markdown, publishes them on a `gg/code-stats-pr-N` artifact branch, and updates only the marked stats block in the PR description.
 - The history length defaults to 10 first-parent master commits. Set the `CODE_STATS_HISTORY` repository variable to change it.
 - Plot URLs use immutable commit SHAs on `raw.githubusercontent.com`. Public repositories are required for anonymous image rendering.
