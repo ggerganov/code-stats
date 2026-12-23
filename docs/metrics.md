@@ -34,4 +34,4 @@ The metric is `E − N + 2P` on that direct-call graph. It is a graph-level stru
 
 ## Interpretation
 
-Compare values only at equivalent scopes. Added features can legitimately increase either metric, and a lower value is not automatically better. Use the history and merge-base comparisons to identify structural changes for source review; there is no composite quality score.
+Compare values only at equivalent scopes. Added features can legitimately increase either metric, and a lower value is not automatically better. Use the merge-base-to-PR comparison to identify structural changes for source review; there is no composite quality score.

@@ -31,7 +31,7 @@ jobs:
           path: pr
           fetch-depth: 0
 
-      - name: Fetch base history
+      - name: Fetch base commit and ancestry
         working-directory: pr
         env:
           BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}
@@ -50,8 +50,8 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install analysis dependencies
-        run: python3 -m pip install --disable-pip-version-check matplotlib==3.11.2 libclang==18.1.1
+      - name: Install analysis dependency
+        run: python3 -m pip install --disable-pip-version-check libclang==18.1.1
 
       - name: Locate libclang
         run: |
@@ -65,21 +65,18 @@ jobs:
           python3 ../trusted/scripts/code-stats/history_report.py . \
             --base "$base_sha" \
             --head "$head_sha" \
-            --commits "${{ vars.CODE_STATS_HISTORY || 10 }}" \
             --output-dir "${RUNNER_TEMP}/code-stats" \
             --include-dir include \
             --include-dir src \
             --include-dir tests \
             --include-tests \
-            --save-snapshots \
             --calls \
             --libclang "$libclang" \
-            --jobs "${{ vars.CODE_STATS_JOBS || 2 }}" \
             --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
             --commit-url "${{ github.server_url }}/${{ github.repository }}/commit/{commit}" \
             --metrics-doc-url "${{ github.server_url }}/${{ github.repository }}/blob/${head_sha}/docs/metrics.md"
           test -s "${RUNNER_TEMP}/code-stats/metrics.json"
-          test -s "${RUNNER_TEMP}/code-stats/plot.png"
+          test -s "${RUNNER_TEMP}/code-stats/metrics.csv"
           test -s "${RUNNER_TEMP}/code-stats/report.md"
 
       - name: Upload metrics JSON

@@ -1,5 +1,4 @@
 import csv
-import importlib.util
 import json
 import tempfile
 import unittest
@@ -56,15 +55,27 @@ def valid_data():
     }
 
 
+def schema_two_data():
+    data = valid_data()
+    data["schema_version"] = 2
+    for entry in data["entries"]:
+        old = entry.pop("metrics")
+        entry.pop("unresolved_quoted_includes")
+        entry["file_cyclomatic_complexity"] = old["cyclomatic_complexity"]
+        entry["function_cyclomatic_complexity"] = old["cyclomatic_complexity"] + 1
+    return data
+
+
 class PublishReportTest(unittest.TestCase):
-    def assert_reduced_schema(self, data):
-        self.assertEqual(data["schema_version"], 2)
+    def assert_compact_schema(self, data):
+        self.assertEqual(data["schema_version"], 3)
+        self.assertNotIn("commits", data)
+        self.assertLessEqual(len(data["entries"]), 2)
         expected = set(history_report.CSV_FIELDS)
         for entry in data["entries"]:
             self.assertEqual(set(entry), expected)
 
-    @unittest.skipUnless(importlib.util.find_spec("matplotlib"), "matplotlib is required")
-    def test_validate_and_render(self):
+    def test_validate_and_body(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             source = root / "source"
@@ -76,13 +87,16 @@ class PublishReportTest(unittest.TestCase):
                 "--head-sha", SECOND, "--base-sha", FIRST,
             ])
             self.assertEqual(result, 0)
+            self.assertEqual({path.name for path in output.iterdir()}, {"metrics.json", "metrics.csv"})
             data = json.loads((output / "metrics.json").read_text())
-            self.assert_reduced_schema(data)
+            self.assert_compact_schema(data)
+            self.assertEqual(len(data["entries"]), 2)
+            self.assertEqual(data["entries"][0]["role"], "merge-base")
             self.assertIsNone(data["entries"][-1]["function_cyclomatic_complexity"])
             with (output / "metrics.csv").open() as handle:
                 reader = csv.DictReader(handle)
                 self.assertEqual(reader.fieldnames, list(history_report.CSV_FIELDS))
-            self.assertGreater((output / "plot.png").stat().st_size, 1000)
+                self.assertEqual(len(list(reader)), 2)
             fragment = root / "fragment.md"
             result = publish_report.main([
                 "body", str(output / "metrics.json"), str(fragment),
@@ -94,38 +108,67 @@ class PublishReportTest(unittest.TestCase):
             self.assertEqual(result, 0)
             report = fragment.read_text()
             self.assertIn(history_report.BEGIN, report)
-            self.assertIn("Latest master → PR head", report)
-            self.assertIn("Merge-base → PR head", report)
+            self.assertEqual(report.count("| Merge-base → PR head |"), 1)
             self.assertIn("File cyclomatic[^file-cyclomatic]", report)
             self.assertIn("Function cyclomatic[^function-cyclomatic]", report)
             self.assertIn("https://example.invalid/docs/metrics.md#file-cyclomatic-complexity", report)
             self.assertIn("https://example.invalid/docs/metrics.md#function-cyclomatic-complexity", report)
-            self.assertIn("https://raw.example/artifact/plot.png", report)
+            self.assertIn("https://raw.example/artifact/metrics.csv", report)
+            self.assertIn("https://raw.example/artifact/metrics.json", report)
+            self.assertNotIn("Latest master", report)
+            self.assertNotIn("| State | Commit |", report)
+            self.assertNotIn("<details>", report)
+            self.assertNotIn("plot.png", report)
             self.assertNotIn("Mean impact", report)
             self.assertNotIn("| LOC |", report)
-            self.assertLess(report.index("![File and function"), report.index("<details>"))
-            self.assertLess(report.index("<details>"), report.index("| State | Commit |"))
-            self.assertIn("<summary>Commit history (2 states)</summary>", report)
-            self.assertNotIn("<details open", report)
 
-    def test_schema_two_preserves_function_metric(self):
-        data = valid_data()
-        data["schema_version"] = 2
-        for entry in data["entries"]:
-            old = entry.pop("metrics")
-            entry.pop("unresolved_quoted_includes")
-            entry["file_cyclomatic_complexity"] = old["cyclomatic_complexity"]
-            entry["function_cyclomatic_complexity"] = old["cyclomatic_complexity"] + 1
+    def test_compact_schema_and_migration(self):
+        data = schema_two_data()
+        history = {
+            "role": "master",
+            "sha": THIRD,
+            "committed_at": "2025-12-31T00:00:00Z",
+            "subject": "old history",
+            "file_cyclomatic_complexity": 9,
+            "function_cyclomatic_complexity": 10,
+        }
+        data["entries"].insert(0, history)
+        data["commits"] = 2
         cleaned = publish_report.clean_data(data)
-        self.assert_reduced_schema(cleaned)
+        self.assert_compact_schema(cleaned)
+        self.assertEqual([entry["sha"] for entry in cleaned["entries"]], [FIRST, SECOND])
         for entry in cleaned["entries"]:
             self.assertEqual(
                 entry["function_cyclomatic_complexity"],
                 entry["file_cyclomatic_complexity"] + 1,
             )
-        del data["entries"][0]["function_cyclomatic_complexity"]
+        base_entry = next(entry for entry in data["entries"] if entry["sha"] == FIRST)
+        del base_entry["function_cyclomatic_complexity"]
         with self.assertRaises(ValueError):
             publish_report.clean_data(data)
+        compact = publish_report.clean_data(schema_two_data())
+        self.assertEqual(publish_report.clean_data(compact), compact)
+        compact["entries"][0]["function_cyclomatic_complexity"] = None
+        self.assertIsNone(publish_report.clean_data(compact)["entries"][0]["function_cyclomatic_complexity"])
+        compact["commits"] = 1
+        with self.assertRaises(ValueError):
+            publish_report.clean_data(compact)
+        del compact["commits"]
+        compact["entries"].insert(0, history)
+        with self.assertRaises(ValueError):
+            publish_report.clean_data(compact)
+        equal = schema_two_data()
+        equal["base"] = SECOND
+        equal["head"] = SECOND
+        equal["merge_base"] = SECOND
+        duplicate = dict(equal["entries"][-1])
+        duplicate["role"] = "master+merge-base"
+        duplicate["subject"] = "duplicate historical head"
+        equal["entries"].insert(-1, duplicate)
+        equal_cleaned = publish_report.clean_data(equal)
+        self.assertEqual(len(equal_cleaned["entries"]), 1)
+        self.assertEqual(equal_cleaned["entries"][0]["role"], "pr-head")
+        self.assertEqual(equal_cleaned["entries"][0]["sha"], SECOND)
 
     def test_rejects_stale_malformed_and_extra_files(self):
         with tempfile.TemporaryDirectory() as temporary:

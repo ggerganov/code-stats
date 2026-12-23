@@ -33,7 +33,7 @@ def clean_identity(entry):
 
 def clean_data(data, head_sha=None, base_sha=None):
     version = data.get("schema_version")
-    if version not in (1, 2):
+    if version not in (1, 2, 3):
         raise ValueError("unsupported metrics schema")
     for key in ("base", "head", "merge_base"):
         if not SHA_RE.fullmatch(data.get(key, "")):
@@ -42,11 +42,17 @@ def clean_data(data, head_sha=None, base_sha=None):
         raise ValueError("artifact head is stale")
     if base_sha and data["base"] != base_sha:
         raise ValueError("artifact base is stale")
-    if not isinstance(data.get("commits"), int) or not 1 <= data["commits"] <= 100:
-        raise ValueError("invalid history count")
     entries = data.get("entries")
-    if not isinstance(entries, list) or not 1 <= len(entries) <= 102:
-        raise ValueError("invalid entries")
+    if version < 3:
+        if not isinstance(data.get("commits"), int) or not 1 <= data["commits"] <= 100:
+            raise ValueError("invalid history count")
+        if not isinstance(entries, list) or not 1 <= len(entries) <= 102:
+            raise ValueError("invalid entries")
+    else:
+        if "commits" in data:
+            raise ValueError("history count is not tracked")
+        if not isinstance(entries, list) or not 1 <= len(entries) <= 2:
+            raise ValueError("compact artifact must contain at most two entries")
     clean_entries = []
     for entry in entries:
         cleaned = clean_identity(entry)
@@ -82,16 +88,34 @@ def clean_data(data, head_sha=None, base_sha=None):
         cleaned["file_cyclomatic_complexity"] = file_value
         cleaned["function_cyclomatic_complexity"] = function_value
         clean_entries.append(cleaned)
-    if clean_entries[-1]["role"] != "pr-head" or clean_entries[-1]["sha"] != data["head"]:
+    head = clean_entries[-1]
+    if head["role"] != "pr-head" or head["sha"] != data["head"]:
         raise ValueError("last entry must be the PR head")
-    if data["merge_base"] not in {entry["sha"] for entry in clean_entries}:
-        raise ValueError("merge-base is missing")
+    if version < 3:
+        if head["sha"] == data["merge_base"]:
+            clean_entries = [head]
+        else:
+            merge_base = next(
+                (entry for entry in clean_entries[:-1] if entry["sha"] == data["merge_base"]),
+                None,
+            )
+            if merge_base is None:
+                raise ValueError("merge-base is missing")
+            merge_base["role"] = "merge-base"
+            clean_entries = [merge_base, head]
+    elif len(clean_entries) == 2:
+        merge_base = clean_entries[0]
+        if merge_base["role"] != "merge-base" or merge_base["sha"] != data["merge_base"]:
+            raise ValueError("first entry must be the merge-base")
+        if merge_base["sha"] == head["sha"]:
+            raise ValueError("duplicate compact entries")
+    elif head["sha"] != data["merge_base"]:
+        raise ValueError("single compact entry must be both merge-base and PR head")
     return {
-        "schema_version": 2,
+        "schema_version": history_report.SCHEMA_VERSION,
         "base": data["base"],
         "head": data["head"],
         "merge_base": data["merge_base"],
-        "commits": data["commits"],
         "entries": clean_entries,
     }
 
@@ -112,13 +136,6 @@ def validate(args):
     args.output_dir.mkdir(parents=True, exist_ok=True)
     args.output_dir.joinpath("metrics.json").write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
     history_report.write_csv(args.output_dir / "metrics.csv", data["entries"])
-    history_report.write_plot(
-        args.output_dir / "plot.png",
-        data["entries"],
-        data["merge_base"],
-        data["head"],
-        data["commits"],
-    )
 
 
 def body(args):
@@ -137,13 +154,12 @@ def body(args):
         args.artifact_base_url,
         args.run_url,
         args.commit_url,
-        data["commits"],
         args.metrics_doc_url,
     )
 
 
 def parse_args(argv):
-    parser = argparse.ArgumentParser(description="Validate and publish cyclomatic complexity artifacts")
+    parser = argparse.ArgumentParser(description="Validate and publish compact cyclomatic complexity artifacts")
     subparsers = parser.add_subparsers(dest="command", required=True)
     validate_parser = subparsers.add_parser("validate")
     validate_parser.add_argument("input_dir", type=Path)

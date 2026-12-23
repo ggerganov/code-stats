@@ -94,10 +94,6 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install plot dependency
-        if: ${{ steps.resolve.outputs.pr_number != '' && steps.freshness.outputs.stale != 'true' }}
-        run: python3 -m pip install --disable-pip-version-check matplotlib==3.11.2
-
       - name: Validate and regenerate outputs
         if: ${{ steps.resolve.outputs.pr_number != '' && steps.freshness.outputs.stale != 'true' }}
         working-directory: publisher
@@ -130,11 +126,11 @@ jobs:
           fi
           destination="code-stats/pr-${PR_NUMBER}/${HEAD_SHA}"
           mkdir -p "$destination"
+          rm -f "$destination/plot.png"
           cp "${RUNNER_TEMP}/code-stats-valid/metrics.json" \
              "${RUNNER_TEMP}/code-stats-valid/metrics.csv" \
-             "${RUNNER_TEMP}/code-stats-valid/plot.png" \
              "$destination/"
-          git add -- "$destination"
+          git add -A -- "$destination"
           if git diff --cached --quiet; then
             echo "artifact_sha=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
             exit 0
