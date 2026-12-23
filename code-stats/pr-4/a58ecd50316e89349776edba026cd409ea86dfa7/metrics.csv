@@ -1,0 +1,8 @@
+role,sha,committed_at,subject,loc,nodes,edges,cyclic_nodes,cyclic_edges,weak_components,cyclomatic_complexity,mean_impact,max_impact,unresolved_quoted_includes
+master,11b232d3c63970c744328caab3e87ab7fae6c18e,2026-12-23T19:34:06+02:00,issue-tracker : bootstrap app and code stats workflow,231,6,5,0,0,1,1,1.333333,5,0
+master,7a7e622fa32ea5cdb5b8bd21d45e3902d7f5dd81,2026-12-23T20:08:46+02:00,ci : build and test pull requests,231,6,5,0,0,1,1,1.333333,5,0
+master,b4e171bd837f8f292d25740cbce3c762633d7ba0,2026-12-23T20:22:15+02:00,ci : fix cross-run artifact download,231,6,5,0,0,1,1,1.333333,5,0
+master,8ed135463236561c4e30b6af28478588a28e5752,2026-12-23T20:26:13+02:00,issue-tracker : add issue priorities,319,6,5,0,0,1,1,1.333333,5,0
+master,561dcee1b695c0480dd556312bfe6695e6eaccb2,2026-12-23T20:34:41+02:00,issue-tracker : add issue search,356,6,5,0,0,1,1,1.333333,5,0
+master+merge-base,1bed7f9091d25e8bd37fdde48764745db3cffc70,2026-12-23T20:39:31+02:00,issue-tracker : add issue export,404,8,9,0,0,1,3,1.625,7,0
+pr-head,a58ecd50316e89349776edba026cd409ea86dfa7,2026-12-23T21:14:02+02:00,code-stats : handle cyclomatic review edge cases,404,8,9,0,0,1,3,1.625,7,0
