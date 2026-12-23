@@ -14,11 +14,12 @@ import history_report
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 ROLES = {"master", "merge-base", "master+merge-base", "pr-head"}
 REQUIRED_METRICS = set(analyze_files.SUMMARY_METRICS) | {
+    "loc",
     "weak_components",
     "max_impact",
 }
 CSV_FIELDS = [
-    "role", "sha", "committed_at", "subject", "nodes", "edges",
+    "role", "sha", "committed_at", "subject", "loc", "nodes", "edges",
     "cyclic_nodes", "cyclic_edges", "weak_components",
     "cyclomatic_complexity", "mean_impact", "max_impact",
     "unresolved_quoted_includes",
@@ -122,7 +123,7 @@ class MetricAnalysis:
             "head": new,
             "delta": {
                 key: new[key] - old[key]
-                for key in analyze_files.SUMMARY_METRICS
+                for key in history_report.REPORT_METRICS
             },
         }
 

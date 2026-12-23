@@ -4,6 +4,7 @@ import argparse
 import csv
 import io
 import json
+import re
 import subprocess
 import sys
 import tarfile
@@ -18,6 +19,7 @@ import analyze_files
 
 BEGIN = "<!-- CODE_STATS_BEGIN -->"
 END = "<!-- CODE_STATS_END -->"
+REPORT_METRICS = ("loc", *analyze_files.SUMMARY_METRICS)
 
 
 def git(repo, arguments, text=True):
@@ -88,6 +90,12 @@ class Analysis:
             include_dirs=self.include_dirs,
             include_tests=self.include_tests,
         )
+        loc = 0
+        for relative in snapshot["graph"]["nodes"]:
+            text = (root / relative).read_text(encoding="utf-8", errors="replace")
+            text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+            text = re.sub(r"//[^\n]*", "", text)
+            loc += sum(bool(line.strip()) for line in text.splitlines())
         record = {
             **entry,
             "root": root,
@@ -95,13 +103,19 @@ class Analysis:
             "metrics": analyze_files.graph_metrics(snapshot["graph"]),
             "unresolved": snapshot["unresolved_quoted_includes"],
         }
+        record["metrics"]["loc"] = loc
         self.cache[sha] = record
         return record
 
     def compare(self, before, after):
-        return analyze_files.compare_snapshots(
+        comparison = analyze_files.compare_snapshots(
             self.cache[before]["snapshot"], self.cache[after]["snapshot"]
         )["graph"]
+        for key in ("loc",):
+            comparison["base"][key] = self.cache[before]["metrics"][key]
+            comparison["head"][key] = self.cache[after]["metrics"][key]
+            comparison["delta"][key] = comparison["head"][key] - comparison["base"][key]
+        return comparison
 
 
 def display(value):
@@ -148,12 +162,14 @@ def write_plot(path, records, merge_base, head, count):
             labels.append(record["sha"][:7])
             colors.append("tab:blue")
     x = list(range(len(records)))
-    fig, axes = plt.subplots(2, 2, figsize=(14, 9))
+    fig, axes = plt.subplots(3, 2, figsize=(16, 11))
     panels = (
         (axes[0, 0], (("nodes", "Nodes", "tab:blue"), ("edges", "Edges", "tab:green")), "Files and dependencies"),
-        (axes[0, 1], (("cyclic_nodes", "Cyclic nodes", "tab:red"), ("cyclic_edges", "Cyclic edges", "tab:orange")), "Directed cycles"),
-        (axes[1, 0], (("cyclomatic_complexity", "Cyclomatic", "tab:purple"),), "Cyclomatic complexity"),
-        (axes[1, 1], (("mean_impact", "Mean impact", "tab:brown"),), "Mean transitive impact"),
+        (axes[0, 1], (("loc", "LOC", "tab:orange"),), "Non-comment lines of code"),
+        (axes[1, 0], (("cyclic_nodes", "Cyclic nodes", "tab:red"), ("cyclic_edges", "Cyclic edges", "tab:orange")), "Directed cycles"),
+        (axes[1, 1], (("cyclomatic_complexity", "Cyclomatic", "tab:purple"),), "Cyclomatic complexity"),
+        (axes[2, 0], (("mean_impact", "Mean impact", "tab:brown"),), "Mean transitive impact"),
+        (axes[2, 1], (("max_impact", "Max impact", "tab:red"),), "Maximum transitive impact"),
     )
     for axis, series, title in panels:
         for metric, label, color in series:
@@ -197,7 +213,7 @@ def public_record(record, previous, analysis):
 def comparison_row(label, comparison):
     return (
         f"| {label} | "
-        + " | ".join(delta_cell(comparison, metric) for metric in analyze_files.SUMMARY_METRICS)
+        + " | ".join(delta_cell(comparison, metric) for metric in REPORT_METRICS)
         + " |"
     )
 
@@ -217,21 +233,21 @@ def write_report(path, metadata, records, analysis, artifact_base, run_url, comm
         "",
         f"Last **{count}** first-parent master commits, merge-base, and current PR head. Metrics are review signals, not a composite quality score.",
         "",
-        "| State | Commit | Nodes | Edges | Cyclic nodes | Cyclic edges | Cyclomatic | Mean impact |",
-        "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| State | Commit | LOC | Nodes | Edges | Cyclic nodes | Cyclic edges | Cyclomatic | Mean impact |",
+        "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for record in records:
         metrics = record["metrics"]
         lines.append(
             f"| {record['role']} | {commit_link(record['sha'], commit_url)} | "
-            f"{metrics['nodes']} | {metrics['edges']} | {metrics['cyclic_nodes']} | "
+            f"{metrics['loc']} | {metrics['nodes']} | {metrics['edges']} | {metrics['cyclic_nodes']} | "
             f"{metrics['cyclic_edges']} | {metrics['cyclomatic_complexity']} | "
             f"{display(metrics['mean_impact'])} |"
         )
     lines.extend([
         "",
-        "| Comparison | Nodes | Edges | Cyclic nodes | Cyclic edges | Cyclomatic | Mean impact |",
-        "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| Comparison | LOC | Nodes | Edges | Cyclic nodes | Cyclic edges | Cyclomatic | Mean impact |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
         comparison_row("Latest master → PR head", latest_comparison),
         comparison_row("Merge-base → PR head", feature_comparison),
         "",
@@ -308,7 +324,7 @@ def main(argv=None):
         }
         args.output_dir.joinpath("metrics.json").write_text(json.dumps(output, indent=2, sort_keys=True) + "\n")
         fields = [
-            "role", "sha", "committed_at", "subject", "nodes", "edges",
+            "role", "sha", "committed_at", "subject", "loc", "nodes", "edges",
             "cyclic_nodes", "cyclic_edges", "weak_components",
             "cyclomatic_complexity", "mean_impact", "max_impact",
             "unresolved_quoted_includes",

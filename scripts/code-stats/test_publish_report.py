@@ -15,6 +15,7 @@ THIRD = "3" * 40
 
 def metrics(nodes, edges, impact):
     return {
+        "loc": nodes * 100,
         "nodes": nodes,
         "edges": edges,
         "cyclic_nodes": 0,

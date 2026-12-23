@@ -70,6 +70,7 @@ class HistoryReportTest(unittest.TestCase):
             self.assertEqual(data["entries"][0]["sha"], first)
             self.assertEqual(data["entries"][-1]["role"], "pr-head")
             metrics = data["entries"][-1]["metrics"]
+            self.assertEqual(metrics["loc"], 13)
             self.assertEqual(metrics["nodes"], 6)
             self.assertEqual(metrics["edges"], 7)
             self.assertEqual(metrics["cyclic_nodes"], 2)
